@@ -1,0 +1,59 @@
+
+name: Migrar testigos anteriores
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  migrar:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Recuperar y publicar todos los testigos existentes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p /tmp/historico
+          
+          gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | select(.name | startswith("testigos-")) | [.id, .name] | @tsv' \
+            > /tmp/artifacts.txt
+
+          if [ ! -s /tmp/artifacts.txt ]; then
+            echo "No se encontraron testigos anteriores."
+            exit 1
+          fi
+
+          while IFS=$'\t' read -r id name; do
+            echo "Procesando: $name"
+
+            tag="$name"
+            archivo="/tmp/historico/${name}.zip"
+
+            curl -fLsS \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" \
+              -o "$archivo"
+
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" "$archivo" --clobber
+            else
+              gh release create "$tag" "$archivo" \
+                --title "$name" \
+                --notes "Testigos históricos de GlobalScreen: $name" \
+                --latest=false
+            fi
+
+            echo "Publicado: $name"
+
+          done < /tmp/artifacts.txt
+
+          echo "Migración terminada."
