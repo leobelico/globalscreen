@@ -15,7 +15,9 @@ jobs:
     steps:
       - name: Recuperar y publicar todos los testigos existentes
         env:
+          env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
 
