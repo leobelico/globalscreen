@@ -43,14 +43,30 @@ async function capturarSeccion(browser, url, carpeta, resumen) {
       await new Promise((r) => setTimeout(r, 150));
     }
     window.scrollTo(0, 0);
+    window.dispatchEvent(new Event('scroll'));
   });
   await page.waitForNetworkIdle({ idleTime: 800, timeout: 20000 }).catch(() => {});
+  // Al volver arriba, el sitio vuelve a abrir el encabezado (franja azul con la fecha) con una
+  // animación de 0.3 s; se le da tiempo para que termine antes de detener las animaciones.
+  await new Promise((r) => setTimeout(r, 1500));
 
   // Detener la rotación automática para que no cambie el banner a media captura.
   await page.evaluate(() => {
     const ultimo = setTimeout(() => {}, 0);
     for (let i = 0; i <= ultimo; i++) { clearTimeout(i); clearInterval(i); }
-    if (window.TweenMax) window.TweenMax.killAll();
+    const T = window.TweenMax;
+    if (T) {
+      T.killAll();
+      // Por si la animación quedó a medias: dejar el encabezado como se ve arriba de la página
+      // (franja azul con la fecha abierta, sin logo chico en la barra y sin las barras flotantes).
+      window.scrollTo(0, 0);
+      T.set('.header--wrapper', { maxHeight: 72 });
+      T.set('.logo-container img', { width: 0 });
+      T.set('.navbar, .dropdown-link, .dropdown', { backgroundColor: '#424242' });
+      T.set('.floating-news, .stations-floating-bar', { opacity: 0, pointerEvents: 'none', y: -24 });
+      window.navflag = false;
+      window.newsflag = false;
+    }
   });
 
   // Banners de cada carrusel (sin repetir el mismo banner dos veces en la sección).
